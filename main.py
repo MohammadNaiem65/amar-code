@@ -1,3 +1,4 @@
+import json
 import argparse
 from email import message
 from os import environ
@@ -6,6 +7,8 @@ from typing import Iterable
 from dotenv import load_dotenv
 from openai  import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
+from prompts import system_prompt
+from functions.call_function import available_functions
 
 
 # Load and setup environment variable
@@ -35,12 +38,23 @@ should_response_be_verbose = cli_args.verbose
 # Messages
 messages: Iterable[ChatCompletionMessageParam] = [
     {
+        "role":"system",
+        "content": system_prompt
+    },
+    {
         "role": 'user',
         "content": prompt
 }]
 
 def main():
-    res = client.chat.completions.create(model='openrouter/free', messages=messages)
+    res = client.chat.completions.create(model='openrouter/free', messages=messages, tools=available_functions, temperature=0)
+    
+    message = res.choices[0].message
+    
+    if (message.tool_calls):
+        for tool_call in message.tool_calls:
+            function_args = json.loads(tool_call.function.arguments or "{}")
+            print(f"Calling function: {tool_call.function.name}({function_args})")
     
     if should_response_be_verbose:
         print(f"User prompt: {prompt}")
@@ -54,7 +68,7 @@ def main():
         else:
             raise RuntimeError("Something went wrong with the request")
     
-    print(res.choices[0].message.content)
+    # print(res.choices[0].message)
 
 
 if __name__ == "__main__":
